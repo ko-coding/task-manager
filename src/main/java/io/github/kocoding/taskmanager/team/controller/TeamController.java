@@ -93,4 +93,10 @@ public class TeamController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/{teamId}/members/me")
+    public ResponseEntity<Void> leaveTeam(@AuthenticationPrincipal Long userId, @PathVariable Long teamId) {
+        teamService.leave(userId, teamId);
+        return ResponseEntity.noContent().build();
+    }
+
 }
