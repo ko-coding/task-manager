@@ -30,6 +30,7 @@ import io.github.kocoding.taskmanager.common.exception.BadRequestException;
 import io.github.kocoding.taskmanager.common.exception.ConflictException;
 import io.github.kocoding.taskmanager.common.exception.ForbiddenException;
 import io.github.kocoding.taskmanager.common.exception.NotFoundException;
+import io.github.kocoding.taskmanager.common.exception.UnprocessableContentException;
 import io.github.kocoding.taskmanager.project.repository.ProjectRepository;
 import io.github.kocoding.taskmanager.project.repository.ProjectUserRepository;
 import io.github.kocoding.taskmanager.task.repository.TaskRepository;
@@ -629,6 +630,251 @@ public class TeamServiceTest {
         verify(projectRepository, never()).deleteByTeamId(any(Long.class));
         verify(teamUserRepository, never()).deleteByTeamId(any(Long.class));
         verify(teamRepository, never()).delete(any(Team.class));
+    }
+
+    @Test
+    void leave_OWNERが自分以外に存在する場合チームを退出できる() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        TeamUser teamUser = new TeamUser(teamId, userId, TeamRole.OWNER);
+
+        when(teamUserRepository.existsById(new TeamUserId(teamId, userId)))
+                .thenReturn(true);
+        // removeFromTeamの準備
+        when(teamRepository.findByIdForUpdate(teamId))
+                .thenReturn(Optional.of(new Team(2L, "hashed", "test", "test")));
+        when(teamUserRepository.findById(new TeamUserId(teamId, userId)))
+                .thenReturn(Optional.of(teamUser));
+        when(teamUserRepository.countByIdTeamIdAndRole(teamId, TeamRole.OWNER))
+                .thenReturn(2L);
+        when(projectRepository.existsByTeamIdAndCreatedBy(teamId, userId))
+                .thenReturn(false);
+
+        teamService.leave(userId, teamId);
+
+        InOrder inOrder = inOrder(taskRepository, projectUserRepository, teamUserRepository);
+        inOrder.verify(taskRepository).clearAssigneeByTeamId(teamId, userId);
+        inOrder.verify(projectUserRepository).deleteByTeamIdAndUserId(teamId, userId);
+        inOrder.verify(teamUserRepository).delete(teamUser);
+    }
+
+    @Test
+    void leave_MEMBERが退出できる() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        TeamUser teamUser = new TeamUser(teamId, userId, TeamRole.MEMBER);
+
+        when(teamUserRepository.existsById(new TeamUserId(teamId, userId)))
+                .thenReturn(true);
+        when(teamRepository.findByIdForUpdate(teamId))
+                .thenReturn(Optional.of(new Team(2L, "hashed", "test", "test")));
+        when(teamUserRepository.findById(new TeamUserId(teamId, userId)))
+                .thenReturn(Optional.of(teamUser));
+        when(projectRepository.existsByTeamIdAndCreatedBy(teamId, userId))
+                .thenReturn(false);
+
+        teamService.leave(userId, teamId);
+
+        InOrder inOrder = inOrder(taskRepository, projectUserRepository, teamUserRepository);
+        inOrder.verify(taskRepository).clearAssigneeByTeamId(teamId, userId);
+        inOrder.verify(projectUserRepository).deleteByTeamIdAndUserId(teamId, userId);
+        inOrder.verify(teamUserRepository).delete(teamUser);
+    }
+
+    @Test
+    void leave_本人がメンバーでない場合はNotFoundExceptionが発生する() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        when(teamUserRepository.existsById(new TeamUserId(teamId, userId)))
+                .thenReturn(false);
+
+        NotFoundException e = assertThrows(NotFoundException.class, () -> teamService.leave(userId, teamId));
+        assertEquals("チームが存在しません", e.getMessage());
+    }
+
+    @Test
+    void leave_最後のOWNERが退出しようとするとUnprocessableContentExceptionが発生する() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        TeamUser teamUser = new TeamUser(teamId, userId, TeamRole.OWNER);
+
+        when(teamUserRepository.existsById(new TeamUserId(teamId, userId)))
+                .thenReturn(true);
+        when(teamRepository.findByIdForUpdate(teamId))
+                .thenReturn(Optional.of(new Team(2L, "hashed", "test", "test")));
+        when(teamUserRepository.findById(new TeamUserId(teamId, userId)))
+                .thenReturn(Optional.of(teamUser));
+        when(teamUserRepository.countByIdTeamIdAndRole(teamId, TeamRole.OWNER))
+                .thenReturn(1L);
+
+        UnprocessableContentException e = assertThrows(UnprocessableContentException.class,
+                () -> teamService.leave(userId, teamId));
+        assertEquals("最後のOWNERは退出・削除できません", e.getMessage());
+        verify(projectRepository, never()).existsByTeamIdAndCreatedBy(teamId, userId);
+        verify(taskRepository, never()).clearAssigneeByTeamId(teamId, userId);
+        verify(projectUserRepository, never()).deleteByTeamIdAndUserId(teamId, userId);
+        verify(teamUserRepository, never()).delete(teamUser);
+    }
+
+    @Test
+    void leave_作成したプロジェクトが残っている場合はUnprocessableContentExceptionが発生する() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        TeamUser teamUser = new TeamUser(teamId, userId, TeamRole.MEMBER);
+
+        when(teamUserRepository.existsById(new TeamUserId(teamId, userId)))
+                .thenReturn(true);
+        when(teamRepository.findByIdForUpdate(teamId))
+                .thenReturn(Optional.of(new Team(2L, "hashed", "test", "test")));
+        when(teamUserRepository.findById(new TeamUserId(teamId, userId)))
+                .thenReturn(Optional.of(teamUser));
+        when(projectRepository.existsByTeamIdAndCreatedBy(teamId, userId))
+                .thenReturn(true);
+
+        UnprocessableContentException e = assertThrows(UnprocessableContentException.class,
+                () -> teamService.leave(userId, teamId));
+        assertEquals("作成したプロジェクトが残っているユーザーは退出・削除できません", e.getMessage());
+        verify(taskRepository, never()).clearAssigneeByTeamId(teamId, userId);
+        verify(projectUserRepository, never()).deleteByTeamIdAndUserId(teamId, userId);
+        verify(teamUserRepository, never()).delete(teamUser);
+    }
+
+    @Test
+    void removeMember_OWNERはメンバーを削除できる() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        Long targetUserId = 20L;
+        TeamUser target = new TeamUser(teamId, targetUserId, TeamRole.MEMBER);
+
+        when(teamUserRepository.findById(new TeamUserId(teamId, userId)))
+                .thenReturn(Optional.of(new TeamUser(teamId, userId, TeamRole.OWNER)));
+        when(teamRepository.findByIdForUpdate(teamId))
+                .thenReturn(Optional.of(new Team(2L, "hashed", "test", "test")));
+        when(teamUserRepository.findById(new TeamUserId(teamId, targetUserId)))
+                .thenReturn(Optional.of(target));
+        when(projectRepository.existsByTeamIdAndCreatedBy(teamId, targetUserId))
+                .thenReturn(false);
+
+        teamService.removeMember(userId, teamId, targetUserId);
+
+        InOrder inOrder = inOrder(taskRepository, projectUserRepository, teamUserRepository);
+        inOrder.verify(taskRepository).clearAssigneeByTeamId(teamId, targetUserId);
+        inOrder.verify(projectUserRepository).deleteByTeamIdAndUserId(teamId, targetUserId);
+        inOrder.verify(teamUserRepository).delete(target);
+    }
+
+    @Test
+    void removeMember_メンバーでない場合はNotFoundExceptionが発生する() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        Long targetUserId = 20L;
+
+        when(teamUserRepository.findById(new TeamUserId(teamId, userId)))
+                .thenReturn(Optional.empty());
+
+        NotFoundException e = assertThrows(NotFoundException.class,
+                () -> teamService.removeMember(userId, teamId, targetUserId));
+        assertEquals("チームが存在しません", e.getMessage());
+        verify(teamRepository, never()).findByIdForUpdate(teamId);
+        verify(teamUserRepository, never()).findById(new TeamUserId(teamId, targetUserId));
+        verify(teamUserRepository, never()).countByIdTeamIdAndRole(teamId, TeamRole.OWNER);
+        verify(projectRepository, never()).existsByTeamIdAndCreatedBy(teamId, targetUserId);
+        verify(taskRepository, never()).clearAssigneeByTeamId(teamId, targetUserId);
+        verify(projectUserRepository, never()).deleteByTeamIdAndUserId(teamId, targetUserId);
+        verify(teamUserRepository, never()).delete(any(TeamUser.class));
+    }
+
+    @Test
+    void removeMember_OWNER以外が操作した場合ForbiddenExceptionが発生する() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        Long targetUserId = 20L;
+
+        when(teamUserRepository.findById(new TeamUserId(teamId, userId)))
+                .thenReturn(Optional.of(new TeamUser(teamId, userId, TeamRole.MEMBER)));
+
+        ForbiddenException e = assertThrows(ForbiddenException.class,
+                () -> teamService.removeMember(userId, teamId, targetUserId));
+        assertEquals("メンバーを削除する権限がありません", e.getMessage());
+        verify(teamRepository, never()).findByIdForUpdate(teamId);
+        verify(teamUserRepository, never()).findById(new TeamUserId(teamId, targetUserId));
+        verify(teamUserRepository, never()).countByIdTeamIdAndRole(teamId, TeamRole.OWNER);
+        verify(projectRepository, never()).existsByTeamIdAndCreatedBy(teamId, targetUserId);
+        verify(taskRepository, never()).clearAssigneeByTeamId(teamId, targetUserId);
+        verify(projectUserRepository, never()).deleteByTeamIdAndUserId(teamId, targetUserId);
+        verify(teamUserRepository, never()).delete(any(TeamUser.class));
+    }
+
+    @Test
+    void removeMember_対象が存在しない場合はNotFoundExceptionが発生する() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        Long targetUserId = 20L;
+
+        when(teamUserRepository.findById(new TeamUserId(teamId, userId)))
+                .thenReturn(Optional.of(new TeamUser(teamId, userId, TeamRole.OWNER)));
+        when(teamRepository.findByIdForUpdate(teamId))
+                .thenReturn(Optional.of(new Team(2L, "hashed", "test", "test")));
+        when(teamUserRepository.findById(new TeamUserId(teamId, targetUserId)))
+                .thenReturn(Optional.empty());
+
+        NotFoundException e = assertThrows(NotFoundException.class,
+                () -> teamService.removeMember(userId, teamId, targetUserId));
+        assertEquals("メンバーが存在しません", e.getMessage());
+        verify(teamUserRepository, never()).countByIdTeamIdAndRole(teamId, TeamRole.OWNER);
+        verify(projectRepository, never()).existsByTeamIdAndCreatedBy(teamId, targetUserId);
+        verify(taskRepository, never()).clearAssigneeByTeamId(teamId, targetUserId);
+        verify(projectUserRepository, never()).deleteByTeamIdAndUserId(teamId, targetUserId);
+        verify(teamUserRepository, never()).delete(any(TeamUser.class));
+    }
+
+    @Test
+    void removeMember_最後のOWNERを退出させようとした場合はUnprocessableContentExceptionが発生する() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        Long targetUserId = 20L;
+        TeamUser target = new TeamUser(teamId, targetUserId, TeamRole.OWNER);
+
+        when(teamUserRepository.findById(new TeamUserId(teamId, userId)))
+                .thenReturn(Optional.of(new TeamUser(teamId, userId, TeamRole.OWNER)));
+        when(teamRepository.findByIdForUpdate(teamId))
+                .thenReturn(Optional.of(new Team(2L, "hashed", "test", "test")));
+        when(teamUserRepository.findById(new TeamUserId(teamId, targetUserId)))
+                .thenReturn(Optional.of(target));
+        when(teamUserRepository.countByIdTeamIdAndRole(teamId, TeamRole.OWNER))
+                .thenReturn(1L);
+
+        UnprocessableContentException e = assertThrows(UnprocessableContentException.class,
+                () -> teamService.removeMember(userId, teamId, targetUserId));
+        assertEquals("最後のOWNERは退出・削除できません", e.getMessage());
+        verify(projectRepository, never()).existsByTeamIdAndCreatedBy(teamId, targetUserId);
+        verify(taskRepository, never()).clearAssigneeByTeamId(teamId, targetUserId);
+        verify(projectUserRepository, never()).deleteByTeamIdAndUserId(teamId, targetUserId);
+        verify(teamUserRepository, never()).delete(any(TeamUser.class));
+    }
+
+    @Test
+    void removeMember_対象が作成したプロジェクトが残っている場合はUnprocessableContentExceptionが発生する() {
+        Long userId = 1L;
+        Long teamId = 10L;
+        Long targetUserId = 20L;
+        TeamUser target = new TeamUser(teamId, targetUserId, TeamRole.MEMBER);
+
+        when(teamUserRepository.findById(new TeamUserId(teamId, userId)))
+                .thenReturn(Optional.of(new TeamUser(teamId, userId, TeamRole.OWNER)));
+        when(teamRepository.findByIdForUpdate(teamId))
+                .thenReturn(Optional.of(new Team(2L, "hashed", "test", "test")));
+        when(teamUserRepository.findById(new TeamUserId(teamId, targetUserId)))
+                .thenReturn(Optional.of(target));
+        when(projectRepository.existsByTeamIdAndCreatedBy(teamId, targetUserId))
+                .thenReturn(true);
+
+        UnprocessableContentException e = assertThrows(UnprocessableContentException.class,
+                () -> teamService.removeMember(userId, teamId, targetUserId));
+        assertEquals("作成したプロジェクトが残っているユーザーは退出・削除できません", e.getMessage());
+        verify(taskRepository, never()).clearAssigneeByTeamId(teamId, targetUserId);
+        verify(projectUserRepository, never()).deleteByTeamIdAndUserId(teamId, targetUserId);
+        verify(teamUserRepository, never()).delete(any(TeamUser.class));
     }
 
 }
