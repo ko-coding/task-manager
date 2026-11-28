@@ -99,4 +99,11 @@ public class TeamController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/{teamId}/members/{userId}")
+    public ResponseEntity<Void> removeMember(@AuthenticationPrincipal Long userId, @PathVariable Long teamId,
+            @PathVariable("userId") Long targetUserId) {
+        teamService.removeMember(userId, teamId, targetUserId);
+        return ResponseEntity.noContent().build();
+    }
+
 }
