@@ -49,4 +49,8 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     @Query("update Task t set t.assignedTo = null, t.updatedAt = current_timestamp where t.projectId = :projectId and t.assignedTo = :userId")
     void clearAssignee(Long projectId, Long userId);
 
+    @Modifying
+    @Query("update Task t set t.assignedTo = null, t.updatedAt = current_timestamp where t.projectId in (select p.id from Project p where p.teamId = :teamId) and t.assignedTo = :userId")
+    void clearAssigneeByTeamId(Long teamId, Long userId);
+
 }

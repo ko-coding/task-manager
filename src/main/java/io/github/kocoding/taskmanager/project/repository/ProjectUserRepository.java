@@ -45,4 +45,8 @@ public interface ProjectUserRepository extends JpaRepository<ProjectUser, Projec
     @Query("delete from ProjectUser pu where pu.teamId = :teamId")
     void deleteByTeamId(Long teamId);
 
+    @Modifying
+    @Query("delete from ProjectUser pu where pu.teamId = :teamId and pu.id.userId = :userId")
+    void deleteByTeamIdAndUserId(Long teamId, Long userId);
+
 }

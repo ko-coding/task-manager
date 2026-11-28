@@ -12,4 +12,6 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Query("delete from Project p where p.teamId = :teamId")
     void deleteByTeamId(Long teamId);
 
+    boolean existsByTeamIdAndCreatedBy(Long teamId, Long userId);
+
 }

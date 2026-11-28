@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 
 import io.github.kocoding.taskmanager.team.dto.TeamMemberResponse;
 import io.github.kocoding.taskmanager.team.dto.TeamResponse;
+import io.github.kocoding.taskmanager.team.entity.TeamRole;
 import io.github.kocoding.taskmanager.team.entity.TeamUser;
 import io.github.kocoding.taskmanager.team.entity.TeamUserId;
 
@@ -53,5 +54,7 @@ public interface TeamUserRepository extends JpaRepository<TeamUser, TeamUserId> 
     @Modifying
     @Query("delete from TeamUser tu where tu.id.teamId = :teamId")
     void deleteByTeamId(Long teamId);
+
+    long countByIdTeamIdAndRole(Long teamId, TeamRole role);
 
 }
