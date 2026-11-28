@@ -13,6 +13,7 @@ import io.github.kocoding.taskmanager.common.exception.BadRequestException;
 import io.github.kocoding.taskmanager.common.exception.ConflictException;
 import io.github.kocoding.taskmanager.common.exception.ForbiddenException;
 import io.github.kocoding.taskmanager.common.exception.NotFoundException;
+import io.github.kocoding.taskmanager.common.exception.UnprocessableContentException;
 import io.github.kocoding.taskmanager.common.query.QueryUtils;
 import io.github.kocoding.taskmanager.project.repository.ProjectRepository;
 import io.github.kocoding.taskmanager.project.repository.ProjectUserRepository;
@@ -193,6 +194,51 @@ public class TeamService {
         projectRepository.deleteByTeamId(teamId);
         teamUserRepository.deleteByTeamId(teamId);
         teamRepository.delete(team);
+    }
+
+    @Transactional
+    public void leave(Long userId, Long teamId) {
+        if (!teamUserRepository.existsById(new TeamUserId(teamId, userId))) {
+            throw new NotFoundException("チームが存在しません");
+        }
+
+        removeFromTeam(teamId, userId);
+    }
+
+    @Transactional
+    public void removeMember(Long userId, Long teamId, Long targetUserId) {
+        TeamUser teamUser = teamUserRepository.findById(new TeamUserId(teamId, userId))
+                .orElseThrow(() -> new NotFoundException("チームが存在しません"));
+
+        if (teamUser.getRole() != TeamRole.OWNER) {
+            throw new ForbiddenException("メンバーを削除する権限がありません");
+        }
+
+        removeFromTeam(teamId, targetUserId);
+    }
+
+    private void removeFromTeam(Long teamId, Long targetUserId) {
+        // ロックの取得
+        teamRepository.findByIdForUpdate(teamId)
+                .orElseThrow(() -> new NotFoundException("チームが存在しません"));
+
+        // 対象の取得
+        TeamUser teamUser = teamUserRepository.findById(new TeamUserId(teamId, targetUserId))
+                .orElseThrow(() -> new NotFoundException("メンバーが存在しません"));
+
+        // OWNERチェック
+        if (teamUser.getRole() == TeamRole.OWNER
+                && teamUserRepository.countByIdTeamIdAndRole(teamId, TeamRole.OWNER) == 1) {
+            throw new UnprocessableContentException("最後のOWNERは退出・削除できません");
+        }
+
+        if (projectRepository.existsByTeamIdAndCreatedBy(teamId, targetUserId)) {
+            throw new UnprocessableContentException("作成したプロジェクトが残っているユーザーは退出・削除できません");
+        }
+
+        taskRepository.clearAssigneeByTeamId(teamId, targetUserId);
+        projectUserRepository.deleteByTeamIdAndUserId(teamId, targetUserId);
+        teamUserRepository.delete(teamUser);
     }
 
 }
