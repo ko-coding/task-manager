@@ -2,6 +2,20 @@
 
 複数人でタスクを共有・管理するための REST API です。チームごとにプロジェクトを作り、プロジェクトの中でタスクの担当・進捗・期限を管理できます。ブラウザから API を使える簡単な画面も付けています（画面は AI で作成。詳しくは「画面（フロントエンド）」）。
 
+## デモ
+
+https://task-manager-p01p.onrender.com/
+
+- 次のデモ用アカウントで、すぐにログインできる（チームとプロジェクトのサンプルを入れてある）。
+  - メールアドレス：`demo@example.com`
+  - パスワード：`password123`
+- 無料のホスティング（Render と Neon）で動かしている。しばらく使われていないと停止するので、**最初の表示に 1 分ほどかかることがある**。
+- 誰でも使える公開の環境なので、個人情報は入力しない。データは予告なく消すことがある。
+
+| チームの画面 | プロジェクトのタスク一覧 |
+| --- | --- |
+| ![チームの画面。メンバー一覧と、昇格・削除のボタン](docs/images/team.png) | ![プロジェクトのタスク一覧。ステータスの変更・編集・削除のボタン](docs/images/project.png) |
+
 ## 概要
 
 ### 主な機能
@@ -29,6 +43,37 @@
 | ビルド           | Maven                                |                                                |
 | テスト           | JUnit 5、Mockito                     | Service 層中心の単体テスト（129 件）           |
 | バージョン管理   | Git / GitHub                         |                                                |
+
+## 構成
+
+### 公開環境
+
+```mermaid
+flowchart LR
+    B[ブラウザ] -->|HTTPS| A
+    subgraph R[Render：Docker]
+        A[Spring Boot<br/>画面の配信 + REST API]
+    end
+    A -->|JDBC| D[(Neon：PostgreSQL)]
+```
+
+- 画面（HTML / CSS / JavaScript）と API は、同じ Spring Boot のアプリから配信する。
+- テーブルは、起動時に Flyway が作る。
+- ローカルでは、`docker compose` でアプリと PostgreSQL を起動する。
+
+### アプリの層
+
+```mermaid
+flowchart LR
+    REQ[リクエスト] --> F[JwtAuthenticationFilter<br/>トークンの検証]
+    F --> C[Controller<br/>入力チェック]
+    C --> S[Service<br/>権限の確認・業務の処理]
+    S --> RP[Repository<br/>Spring Data JPA / JPQL]
+    RP --> DB[(PostgreSQL)]
+```
+
+- 権限の確認（メンバーか、OWNER か、作成者か）は Service で行う。
+- エラーは `GlobalExceptionHandler` で、`{status, message}` の形にそろえている。
 
 ## 設計のポイント
 
@@ -252,6 +297,34 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke-tasks.ps1
 
 - 結果が `Case / Expected / Actual / Result` の表で出て、最後に `NG:` の件数が出る（`NG: 0` なら全部通っている）。
 - 実行のたびに、DB にユーザーなどが増える（名前にタイムスタンプを入れているので、何度でも実行できる）。
+
+## 今後の予定
+
+現時点では、最初に決めた API 28 本と画面までを実装した。次のものを、今後追加していきたい。
+
+### 機能
+
+- チームコードの再発行（今は、作成直後に 1 回だけ表示される）
+- チームの OWNER の降格、プロジェクトのメンバーが自分から抜ける機能
+- 作成者がプロジェクトから外れたタスクを、プロジェクトの作成者が更新・削除できるようにする
+- タスクのステータスの変更履歴や、通知
+
+### セキュリティ
+
+- ログインとチームコードの参加の試行回数制限（今は、総当たりを防ぐ仕組みがない）
+- ログアウトや、発行したトークンの無効化（今は、有効期限の 60 分まで使える）
+- 同時に実行したときの `500` を、`409` や `422` に変換する
+
+### テスト・品質
+
+- Controller のテスト（`@WebMvcTest`）と、実際の DB を使う Repository のテスト（Testcontainers など）
+- 悲観ロック（最後の OWNER を守る処理）を、同時に実行して確かめる
+- 型の合わない ID やパラメータの `400` を、ほかのエラーと同じ形にする
+- GitHub Actions でテストを自動で実行する
+
+### ドキュメント
+
+- API 仕様書（リクエスト・レスポンスの例、Swagger UI など）
 
 ## ドキュメント
 
