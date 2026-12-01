@@ -1,5 +1,7 @@
 # チーム向けタスク管理アプリ
 
+[![CI](https://github.com/ko-coding/task-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/ko-coding/task-manager/actions/workflows/ci.yml)
+
 複数人でタスクを共有・管理するための REST API です。チームごとにプロジェクトを作り、プロジェクトの中でタスクの担当・進捗・期限を管理できます。ブラウザから API を使える簡単な画面も付けています（画面は AI で作成。詳しくは「画面（フロントエンド）」）。
 
 ## デモ
@@ -268,7 +270,7 @@ docker compose down -v   # データも削除する
 
 ### 単体テスト
 
-JUnit 5 と Mockito で 129 件。
+JUnit 5 と Mockito で 129 件。`main` への push とプルリクエストのたびに、GitHub Actions で自動で実行している（PostgreSQL 17 のサービスコンテナを使う。設定は `.github/workflows/ci.yml`）。
 
 ```
 ./mvnw test
@@ -320,7 +322,6 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke-tasks.ps1
 - Controller のテスト（`@WebMvcTest`）と、実際の DB を使う Repository のテスト（Testcontainers など）
 - 悲観ロック（最後の OWNER を守る処理）を、同時に実行して確かめる
 - 型の合わない ID やパラメータの `400` を、ほかのエラーと同じ形にする
-- GitHub Actions でテストを自動で実行する
 
 ### ドキュメント
 
