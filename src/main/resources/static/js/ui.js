@@ -21,6 +21,11 @@ export function fill(node, ...children) {
   append(node, children);
 }
 
+// node の末尾に、children を足す。null / false は無視する(fill と同じ理由)。
+export function add(node, ...children) {
+  append(node, children);
+}
+
 function append(node, children) {
   for (const child of children) {
     if (child === undefined || child === null || child === false) continue;
@@ -39,6 +44,17 @@ const dateTimeFormat = new Intl.DateTimeFormat('ja-JP', {
 
 export function formatDateTime(iso) {
   return iso ? dateTimeFormat.format(new Date(iso)) : '';
+}
+
+// 画面を移ったあとに、1回だけ出すメッセージ(「チームを削除しました」など)
+let remembered = null;
+export function rememberMessage(message) {
+  remembered = message;
+}
+export function recallMessage() {
+  const message = remembered;
+  remembered = null;
+  return message;
 }
 
 // 画面上部の通知(「サーバーを起動しています」など)
