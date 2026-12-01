@@ -5,6 +5,7 @@ import { api, session, setUnauthorizedHandler } from './api.js';
 import { el } from './ui.js';
 import { renderLogin } from './views/login.js';
 import { renderTeams } from './views/teams.js';
+import { renderTeam } from './views/team.js';
 import { renderProjects } from './views/projects.js';
 import { renderProject } from './views/project.js';
 
@@ -59,6 +60,8 @@ function renderHeader() {
 function resolve(route) {
   if (route === '#/teams') return renderTeams;
   if (route === '#/projects') return renderProjects;
+  const team = route.match(/^#\/teams\/(\d+)$/);
+  if (team) return (container, ctx) => renderTeam(container, { ...ctx, teamId: Number(team[1]) });
   const project = route.match(/^#\/projects\/(\d+)$/);
   if (project) return (container, ctx) => renderProject(container, { ...ctx, projectId: Number(project[1]) });
   return null;
