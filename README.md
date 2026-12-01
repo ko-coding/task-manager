@@ -324,8 +324,9 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke-tasks.ps1
 
 ### ドキュメント
 
-- API 仕様書（リクエスト・レスポンスの例、Swagger UI など）
+- Swagger UI（今の API 仕様書は、手で書いたもの）
 
 ## ドキュメント
 
+- [API仕様書](docs/api.md): 共通の決まり（認証、エラー、ページング、PATCH の送り方）、28 本の API のリクエスト・レスポンス・エラー
 - [DB設計書](docs/db-design.md): ER図、テーブル定義、制約一覧
