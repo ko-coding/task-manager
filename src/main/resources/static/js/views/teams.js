@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { el, fill, field, formMessage, clearErrors, showFormErrors, withBusy, formatDateTime, pager } from '../ui.js';
+import { el, fill, add, field, formMessage, clearErrors, showFormErrors, withBusy, formatDateTime, pager, recallMessage } from '../ui.js';
 
 const ROLE_LABEL = { OWNER: 'オーナー', MEMBER: 'メンバー' };
 
@@ -8,9 +8,12 @@ export function renderTeams(container) {
   const codeBox = el('div');
   const joinResult = el('p', { class: 'flash', role: 'status', hidden: true });
   const list = el('div');
+  // チームの削除・退出のあとに、この画面へ戻ってきたときのメッセージ
+  const returned = recallMessage();
 
-  container.append(
+  add(container,
     el('h1', {}, 'チーム'),
+    returned && el('p', { class: 'flash', role: 'status' }, returned),
     codeBox,
     createForm(),
     joinForm(),
@@ -36,7 +39,7 @@ export function renderTeams(container) {
 
   function teamItem(team) {
     return el('li', { class: 'item' },
-      el('div', { class: 'item-title' }, team.name),
+      el('a', { class: 'item-title', href: `#/teams/${team.id}` }, team.name),
       team.description && el('div', {}, team.description),
       el('div', { class: 'meta' },
         `役割: ${ROLE_LABEL[team.role] ?? team.role} / 作成: ${formatDateTime(team.createdAt)}`));

@@ -1,12 +1,16 @@
 import { api } from '../api.js';
-import { el, fill, field, selectField, formMessage, clearErrors, showFormErrors, withBusy, formatDateTime, pager, errorBlock } from '../ui.js';
+import { el, fill, field, selectField, formMessage, clearErrors, showFormErrors, withBusy, formatDateTime, pager, errorBlock, recallMessage } from '../ui.js';
 
 export function renderProjects(container) {
   const formBox = el('div');
   const list = el('div');
   let teamNames = new Map(); // teamId → チーム名(プロジェクトのレスポンスには、チームIDしかないため)
 
-  fill(container, el('h1', {}, 'プロジェクト'), formBox, el('h2', {}, '参加しているプロジェクト'), list);
+  // プロジェクトを削除したあとに、この画面へ戻ってきたときのメッセージ
+  const returned = recallMessage();
+
+  fill(container, el('h1', {}, 'プロジェクト'), returned && el('p', { class: 'flash', role: 'status' }, returned),
+    formBox, el('h2', {}, '参加しているプロジェクト'), list);
   init();
 
   // チーム名は、一覧の表示と、作成フォームの選択肢の両方で使う。
