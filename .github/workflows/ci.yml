@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    # contextLoads だけが DB に接続する。ほかのテストは Mockito なので DB は使わない
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: task_manager
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d task_manager"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # .env はリポジトリにないので、環境変数で渡す（application.yml は環境変数でも読める）
+    env:
+      DB_NAME: task_manager
+      DB_USER: app
+      DB_PASSWORD: ci_password
+      DB_PORT: 5432
+      # CI 専用のダミー（Base64。32 バイト以上）。本番の値ではない
+      JWT_SECRET: Y2ktb25seS1kdW1teS1zZWNyZXQtZm9yLXRlc3RzLTAxMjM0NTY3ODk=
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      # mvnw は git 上で実行権限がない（100644）ので、付けてから実行する
+      - run: chmod +x mvnw
+
+      - run: ./mvnw -B test
